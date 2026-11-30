@@ -2,10 +2,12 @@
 
 from __future__ import division, print_function, unicode_literals
 
+import math
+
 import objc
-from AppKit import NSNotificationCenter, NSImage, NSImageNameComputer
-from Foundation import NSObject
-from GlyphsApp import Glyphs, UPDATEINTERFACE, WINDOW_MENU
+from AppKit import NSColor, NSNotificationCenter, NSImage, NSImageNameComputer
+from Foundation import NSAffineTransform, NSObject
+from GlyphsApp import Glyphs, DRAWBACKGROUND, UPDATEINTERFACE, WINDOW_MENU
 from GlyphsApp.plugins import GeneralPlugin
 
 try:
@@ -38,6 +40,7 @@ class MasterList(GeneralPlugin):
         self._rowToMaster = []
         self._listDelegate = None
         self._benchmarkID = None
+        self._slant = 0.0
 
     # --- Menu action -----------------------------------------------------
 
@@ -67,7 +70,7 @@ class MasterList(GeneralPlugin):
     def _buildPanel(self):
         from AppKit import NSMenu, NSMenuItem
 
-        self.w = vanilla.FloatingWindow((420, 360), "Masters List", minSize=(320, 160))
+        self.w = vanilla.FloatingWindow((520, 360), "Masters List", minSize=(420, 160))
         panel = self.w.getNSWindow()
         panel.setBecomesKeyOnlyIfNeeded_(True)
         panel.setHidesOnDeactivate_(True)
@@ -78,6 +81,15 @@ class MasterList(GeneralPlugin):
         self.w.nextButton = vanilla.Button(
             "auto", "→", callback=self.nextMasterCallback
         )
+        self.w.slantLabel = vanilla.TextBox("auto", "∠")
+        self.w.slantField = vanilla.EditText(
+            "auto",
+            "%g" % self._slant,
+            callback=self.slantFieldCallback,
+            continuous=False,
+        )
+        self.w.slantField.getNSTextField().setAlignment_(1)
+        self.w.slantField.enable(False)
         self.w.stepLabel = vanilla.TextBox("auto", "🪜")
         self.w.stepField = vanilla.EditText(
             "auto",
@@ -169,10 +181,13 @@ class MasterList(GeneralPlugin):
 
         rules = [
             "H:|-margin-[prevButton]-gap-[nextButton]"
-            "-(>=gap)-[stepLabel]-gap-[stepField(==44)]-gap-[stepper]-gap-[groupButton]-margin-|",
+            "-(>=gap)-[slantLabel]-gap-[slantField(==44)]"
+            "-gap-[stepLabel]-gap-[stepField(==44)]-gap-[stepper]-gap-[groupButton]-margin-|",
             "H:|[list]|",
             "V:|-margin-[prevButton]-margin-[list]|",
             "V:|-margin-[nextButton]",
+            "V:|-labelPad-[slantLabel]",
+            "V:|-margin-[slantField]",
             "V:|-labelPad-[stepLabel]",
             "V:|-margin-[stepField]",
             "V:|-margin-[stepper]",
@@ -190,6 +205,7 @@ class MasterList(GeneralPlugin):
         if self._callbackRegistered:
             return
         Glyphs.addCallback(self.updateInterface_, UPDATEINTERFACE)
+        Glyphs.addCallback(self.drawBackground, DRAWBACKGROUND)
         nc = NSNotificationCenter.defaultCenter()
         nc.addObserver_selector_name_object_(
             self, self.documentChanged_, "GSDocumentActivateNotification", None
@@ -206,10 +222,11 @@ class MasterList(GeneralPlugin):
     def _unsubscribe(self):
         if not self._callbackRegistered:
             return
-        try:
-            Glyphs.removeCallback(self.updateInterface_)
-        except Exception:
-            pass
+        for callback in (self.updateInterface_, self.drawBackground):
+            try:
+                Glyphs.removeCallback(callback)
+            except Exception:
+                pass
         NSNotificationCenter.defaultCenter().removeObserver_(self)
         self._callbackRegistered = False
 
@@ -515,6 +532,7 @@ class MasterList(GeneralPlugin):
         if self.w is None:
             return
         self._updateGroupButton()
+        self.w.slantField.enable(self._benchmarkID is not None)
         items, self._rowToMaster = self._listRows()
         self._updatingSelection = True
         try:
@@ -645,6 +663,43 @@ class MasterList(GeneralPlugin):
         self._step = value
         sender.set("%d" % value)
         self.w.stepper.set(value)
+
+    @objc.python_method
+    def slantFieldCallback(self, sender):
+        try:
+            value = float(sender.get())
+        except (TypeError, ValueError):
+            value = self._slant
+        value = max(-45.0, min(45.0, value))
+        self._slant = value
+        sender.set("%g" % value)
+        try:
+            Glyphs.redraw()
+        except Exception:
+            pass
+
+    # --- Benchmark preview in the edit view background ------------------
+
+    @objc.python_method
+    def drawBackground(self, layer, info):
+        if self._benchmarkID is None or layer is None:
+            return
+        try:
+            benchmarkLayer = layer.parent.layers[self._benchmarkID]
+            path = benchmarkLayer.completeBezierPath
+        except Exception:
+            return
+        if path is None:
+            return
+        path = path.copy()
+        if self._slant:
+            transform = NSAffineTransform.transform()
+            transform.shearXBy_atCenter_(
+                math.tan(math.radians(self._slant)), benchmarkLayer.slantHeight()
+            )
+            path.transformUsingAffineTransform_(transform)
+        NSColor.colorWithCalibratedRed_green_blue_alpha_(0.0, 0.45, 1.0, 0.25).set()
+        path.fill()
 
     # --- Standard plugin shims ------------------------------------------
 

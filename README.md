@@ -21,6 +21,9 @@ breaks when they aren't.
   again to go back to comparing against the active master.
 - The **Diff** column says what breaks compatibility: `nodes` (path or node
   counts), `components`, `anchors`.
+- With a benchmark master pinned, the ∠ field slants the benchmark layer by
+  that angle (degrees, ±45) and draws it behind the glyph you're editing, so you
+  can check an upright master against its italic.
 - **← / →** step to the previous/next master in list order. The 🪜 field sets
   the step size, so `4` on a 4-weight × 3-width family jumps across widths.
 - The popup groups the list by any axis, with a header row per axis value.
