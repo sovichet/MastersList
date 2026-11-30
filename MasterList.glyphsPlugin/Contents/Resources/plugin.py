@@ -70,7 +70,7 @@ class MasterList(GeneralPlugin):
     def _buildPanel(self):
         from AppKit import NSMenu, NSMenuItem
 
-        self.w = vanilla.FloatingWindow((520, 360), "Masters List", minSize=(420, 160))
+        self.w = vanilla.FloatingWindow((420, 360), "Masters List")
         panel = self.w.getNSWindow()
         panel.setBecomesKeyOnlyIfNeeded_(True)
         panel.setHidesOnDeactivate_(True)
@@ -195,6 +195,12 @@ class MasterList(GeneralPlugin):
         ]
         metrics = {"margin": 8, "gap": 4, "labelPad": 10}
         self.w.addAutoPosSizeRules(rules, metrics)
+
+        # open as narrow as the toolbar row allows, and no narrower
+        width = panel.contentView().fittingSize().width
+        if width > 100:
+            panel.setContentMinSize_((width, 160))
+            self.w.resize(width, 360)
 
         self.w.bind("close", self.windowClosedCallback)
 
